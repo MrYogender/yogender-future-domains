@@ -5,11 +5,18 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 
+type SubdomainRequest = {
+  id: string;
+  label: string;
+  status: 'pending' | 'approved' | 'rejected';
+};
+
 export default function DashboardPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [requests, setRequests] = useState<SubdomainRequest[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -22,7 +29,15 @@ export default function DashboardPage() {
         return;
       }
       setEmail(data.user.email ?? '');
-      setLoading(false);
+      const { data: rows } = await supabase
+        .from('subdomain_requests')
+        .select('id, label, status')
+        .eq('user_id', data.user.id)
+        .order('created_at', { ascending: false });
+      if (active) {
+        setRequests((rows ?? []) as SubdomainRequest[]);
+        setLoading(false);
+      }
     }
 
     loadUser();
@@ -31,7 +46,6 @@ export default function DashboardPage() {
         router.replace('/login');
       } else if (active) {
         setEmail(session.user.email ?? '');
-        setLoading(false);
       }
     });
 
@@ -58,9 +72,23 @@ export default function DashboardPage() {
         <h1 style={{ fontFamily: 'Space Grotesk', fontSize: 30, marginBottom: 8 }}>Your Dashboard</h1>
         <p className="muted">You are signed in as <strong>{email}</strong>.</p>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 24 }}>
-          <Link className="btn" href="/claim">Explore subdomains</Link>
+          <Link className="btn" href="/claim">Request a subdomain</Link>
           <button className="btn" type="button" onClick={signOut} disabled={busy}>{busy ? 'Signing out…' : 'Sign out'}</button>
         </div>
+        <h2 style={{ fontSize: 21, marginTop: 32 }}>Your subdomain requests</h2>
+        {requests.length === 0 ? (
+          <p className="muted">No requests yet. Choose “Request a subdomain” to get started.</p>
+        ) : (
+          <div style={{ display: 'grid', gap: 10 }}>
+            {requests.map((request) => (
+              <div key={request.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: 12, border: '1px solid var(--border, #444)', borderRadius: 10 }}>
+                <strong>{request.label}</strong>
+                <span className="muted" style={{ textTransform: 'capitalize' }}>{request.status}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="muted" style={{ marginTop: 20, fontSize: 13 }}>Requests are stored in Supabase. A request is not a live subdomain; DNS setup is still required.</p>
       </div>
     </main>
   );
