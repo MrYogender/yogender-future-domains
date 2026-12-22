@@ -8,8 +8,10 @@ import { supabase } from '@/lib/supabase';
 type SubdomainRequest = {
   id: string;
   label: string;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'provisioning' | 'live' | 'rejected' | 'failed';
   created_at: string;
+  domain: string | null;
+  provisioning_error: string | null;
 };
 
 export default function ExploreSubdomainsPage() {
@@ -26,11 +28,11 @@ export default function ExploreSubdomainsPage() {
   const loadRequests = useCallback(async (id: string) => {
     const { data, error } = await supabase
       .from('subdomain_requests')
-      .select('id, label, status, created_at')
+      .select('id, label, status, created_at, domain, provisioning_error')
       .eq('user_id', id)
       .order('created_at', { ascending: false });
     if (error) {
-      setMessage('Subdomain database is not set up yet. Please complete the Supabase SQL setup shown below.');
+      setMessage('Subdomain database is not set up yet. Please complete the Supabase SQL migration.');
       setIsError(true);
       return;
     }
@@ -117,14 +119,17 @@ export default function ExploreSubdomainsPage() {
         ) : (
           <div style={{ display: 'grid', gap: 10 }}>
             {requests.map((request) => (
-              <div key={request.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: 12, border: '1px solid var(--border, #444)', borderRadius: 10 }}>
-                <strong>{request.label}</strong>
-                <span className="muted" style={{ textTransform: 'capitalize' }}>{request.status}</span>
+              <div key={request.id} style={{ padding: 12, border: '1px solid var(--border, #444)', borderRadius: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center' }}>
+                  <strong>{request.domain || `${request.label}.devs.surf`}</strong>
+                  <span className="muted" style={{ textTransform: 'capitalize' }}>{request.status}</span>
+                </div>
+                {request.provisioning_error && <p className="muted" style={{ marginBottom: 0, fontSize: 13 }}>{request.provisioning_error}</p>}
               </div>
             ))}
           </div>
         )}
-        <p className="muted" style={{ marginTop: 24 }}>Note: this records requests only. A real, working subdomain needs a domain name and DNS provider configuration before it can go live.</p>
+        <p className="muted" style={{ marginTop: 24 }}>Your subdomain becomes Live only after an administrator approves it and Vercel verifies the DNS setup.</p>
         <Link className="btn" href="/dashboard">Back to dashboard</Link>
       </div>
     </main>
