@@ -54,7 +54,14 @@ function hasAvailabilityConflict(value: any): boolean {
 }
 
 async function callDevsTool(client: Client, name: string, args: JsonRecord = {}) {
-  return extractToolData(await client.callTool({ name, arguments: args }));
+  try {
+    return extractToolData(
+      await client.callTool({ name, arguments: args })
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Devs.Surf tool "${name}" failed: ${message}`);
+  }
 }
 
 async function vercelRequest(path: string, token: string, init?: RequestInit) {
