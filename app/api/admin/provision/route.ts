@@ -190,9 +190,7 @@ export async function POST(request: NextRequest) {
         ? '_vercel'
         : item.domain.toLowerCase().endsWith(`.${domain}`)
           ? item.domain.slice(0, -domain.length - 1)
-          : item.domain.toLowerCase() === `_vercel.${DOMAIN_SUFFIX}`
-            ? '_vercel'
-            : '';
+          : '';
       if (host) await ensureDnsRecord(client, domain, 'TXT', host, item.value);
     }
 
