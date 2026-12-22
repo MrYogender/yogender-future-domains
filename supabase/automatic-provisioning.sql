@@ -1,4 +1,6 @@
 -- Run this migration once in Supabase SQL Editor before enabling automatic approvals.
+update public.subdomain_requests set status = 'provisioning' where status = 'approved';
+
 alter table public.subdomain_requests
   drop constraint if exists subdomain_requests_status_check;
 
@@ -11,7 +13,9 @@ alter table public.subdomain_requests
   add column if not exists provisioning_error text,
   add column if not exists updated_at timestamptz not null default now();
 
-create or replace function public.admin_list_subdomain_requests()
+drop function if exists public.admin_list_subdomain_requests();
+
+create function public.admin_list_subdomain_requests()
 returns table (
   id uuid,
   user_id uuid,
