@@ -10,8 +10,10 @@ type RequestRow = {
   user_id: string;
   user_email: string;
   label: string;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'provisioning' | 'live' | 'rejected' | 'failed';
   created_at: string;
+  domain: string | null;
+  provisioning_error: string | null;
 };
 
 export default function AdminPage() {
@@ -24,7 +26,7 @@ export default function AdminPage() {
   const loadRows = useCallback(async () => {
     const { data, error } = await supabase.rpc('admin_list_subdomain_requests');
     if (error) {
-      setMessage('Admin access is not configured. Run the updated Supabase SQL and add your account as an admin.');
+      setMessage('Admin access is not configured. Run supabase/automatic-provisioning.sql and confirm your admin account.');
     } else {
       setRows((data ?? []) as RequestRow[]);
       setMessage('');
@@ -47,18 +49,45 @@ export default function AdminPage() {
     return () => { active = false; };
   }, [router, loadRows]);
 
-  async function changeStatus(id: string, status: 'approved' | 'rejected') {
+  async function provision(id: string) {
+    setBusyId(id);
+    setMessage('');
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData.session?.access_token;
+    if (!token) {
+      setMessage('Your session expired. Please sign in again.');
+      setBusyId('');
+      return;
+    }
+    try {
+      const response = await fetch('/api/admin/provision', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ id }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not provision this subdomain.');
+      setMessage(result.message || `Status: ${result.status}`);
+      await loadRows();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Provisioning failed.');
+      await loadRows();
+    }
+    setBusyId('');
+  }
+
+  async function reject(id: string) {
     setBusyId(id);
     setMessage('');
     const { error } = await supabase
       .from('subdomain_requests')
-      .update({ status })
+      .update({ status: 'rejected' })
       .eq('id', id);
-    if (error) {
-      setMessage('Could not update this request. Confirm your account has admin access in Supabase.');
-    } else {
-      await loadRows();
-    }
+    if (error) setMessage('Could not reject this request. Confirm your account has admin access.');
+    await loadRows();
     setBusyId('');
   }
 
@@ -67,12 +96,12 @@ export default function AdminPage() {
       <div className="panel">
         <p className="muted" style={{ marginTop: 0 }}>Yogender Future Domains</p>
         <h1 style={{ fontFamily: 'Space Grotesk', fontSize: 30, marginBottom: 8 }}>Admin Panel</h1>
-        <p className="muted">Review subdomain requests and approve or reject them.</p>
+        <p className="muted">Approve a request to claim its Devs.Surf subdomain, configure DNS, and attach it to this Vercel project.</p>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', margin: '20px 0' }}>
           <Link className="btn" href="/dashboard">User dashboard</Link>
           <button className="btn" type="button" onClick={loadRows}>Refresh</button>
         </div>
-        {message && <p role="alert" className="notice">{message}</p>}
+        {message && <p role="status" className="notice">{message}</p>}
         {loading ? <p className="muted">Loading requests…</p> : rows.length === 0 ? (
           <p className="muted">No requests found, or this account does not have admin access.</p>
         ) : (
@@ -81,21 +110,28 @@ export default function AdminPage() {
               <section key={row.id} style={{ border: '1px solid var(--border, #444)', borderRadius: 12, padding: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                   <div>
-                    <h2 style={{ fontSize: 20, margin: '0 0 6px' }}>{row.label}</h2>
+                    <h2 style={{ fontSize: 20, margin: '0 0 6px' }}>{row.label}.devs.surf</h2>
                     <p className="muted" style={{ margin: '4px 0' }}>{row.user_email}</p>
                     <p className="muted" style={{ margin: '4px 0', fontSize: 13 }}>Requested: {new Date(row.created_at).toLocaleString()}</p>
+                    {row.provisioning_error && <p role="alert" className="muted" style={{ margin: '8px 0' }}>{row.provisioning_error}</p>}
                   </div>
                   <strong style={{ textTransform: 'capitalize' }}>{row.status}</strong>
                 </div>
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
-                  <button className="btn" type="button" disabled={busyId === row.id || row.status === 'approved'} onClick={() => changeStatus(row.id, 'approved')}>{busyId === row.id ? 'Saving…' : 'Approve'}</button>
-                  <button className="btn" type="button" disabled={busyId === row.id || row.status === 'rejected'} onClick={() => changeStatus(row.id, 'rejected')}>Reject</button>
+                  {(row.status === 'pending' || row.status === 'failed' || row.status === 'provisioning') && (
+                    <button className="btn" type="button" disabled={busyId === row.id} onClick={() => provision(row.id)}>
+                      {busyId === row.id ? 'Working…' : row.status === 'pending' ? 'Approve & Provision' : 'Retry Provisioning'}
+                    </button>
+                  )}
+                  {(row.status === 'pending' || row.status === 'failed') && (
+                    <button className="btn" type="button" disabled={busyId === row.id} onClick={() => reject(row.id)}>Reject</button>
+                  )}
                 </div>
               </section>
             ))}
           </div>
         )}
-        <p className="muted" style={{ marginTop: 24, fontSize: 13 }}>Approval updates the request status only. DNS configuration is still needed to make a real subdomain live.</p>
+        <p className="muted" style={{ marginTop: 24, fontSize: 13 }}>A request becomes Live only after Vercel confirms domain verification. DNS propagation can take time; use Retry Provisioning if verification is still pending.</p>
       </div>
     </main>
   );
