@@ -169,7 +169,7 @@ export async function POST(request: NextRequest) {
     if (!hasDomain(owned, domain)) {
       const availability = await callDevsTool(client, 'check_domain_availability', { subdomain: row.label });
       if (hasAvailabilityConflict(availability)) throw new Error('That subdomain is no longer available on Devs.Surf.');
-      await callDevsTool(client, 'claim_domain', { label: row.label });
+      await callDevsTool(client, 'claim_domain', { subdomain: row.label });
     }
 
     const projectDomainPath = `/v9/projects/${VERCEL_PROJECT_ID}/domains/${encodeURIComponent(domain)}`;
