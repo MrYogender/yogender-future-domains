@@ -1,16 +1,42 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { createClient } from '@supabase/supabase-js';
+import { useRouter } from 'next/navigation';
 import { ArrowRight, Globe2 } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
 
 export default function LoginPage() {
+  const router = useRouter();
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    async function redirectIfSignedIn() {
+      const { data } = await supabase.auth.getSession();
+      if (active && data.session?.user) {
+        router.replace('/dashboard');
+      }
+    }
+
+    redirectIfSignedIn();
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active && session?.user) {
+        router.replace('/dashboard');
+      }
+    });
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [router]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -25,7 +51,6 @@ export default function LoginPage() {
 
     setBusy(true);
     try {
-      const supabase = createClient(url, key);
       const result = mode === 'login'
         ? await supabase.auth.signInWithPassword({ email, password })
         : await supabase.auth.signUp({ email, password });
@@ -35,7 +60,8 @@ export default function LoginPage() {
       } else if (mode === 'signup') {
         setMessage('Account created. Check your email if confirmation is required, then sign in.');
       } else {
-        window.location.href = '/dashboard';
+        router.replace('/dashboard');
+        router.refresh();
       }
     } catch {
       setMessage('Something went wrong. Please try again in a moment.');
