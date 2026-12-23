@@ -25,12 +25,12 @@ function getConfig(): PowerDnsConfig {
   }
 
   const normalizedZone = zone.endsWith(".") ? zone : `${zone}.`;
-  if (!/^(?=.{1,253}\\.$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+$/.test(normalizedZone)) {
+  if (!/^(?=.{1,253}\.$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+$/.test(normalizedZone)) {
     throw new Error("POWERDNS_ZONE must be a valid DNS zone name.");
   }
 
   return {
-    apiBaseUrl: apiBaseUrl.replace(/\\/$/, ""),
+    apiBaseUrl: apiBaseUrl.replace(/\/$/, ""),
     apiKey,
     serverId: process.env.POWERDNS_SERVER_ID || "localhost",
     zone: normalizedZone,
