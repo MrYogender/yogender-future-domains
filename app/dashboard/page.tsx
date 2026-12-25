@@ -8,7 +8,7 @@ import { supabase } from '@/lib/supabase';
 type SubdomainRequest = {
   id: string;
   label: string;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'provisioning' | 'live' | 'rejected' | 'failed';
 };
 
 export default function DashboardPage() {
