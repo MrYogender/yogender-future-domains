@@ -100,8 +100,24 @@ export async function POST(request: NextRequest) {
 
     // Release the Devs.Surf claim first. Never detach from Vercel unless
     // Devs.Surf confirms that the claim was actually deleted.
-    const result = await client.callTool({ name: 'delete_domain', arguments: { domain } });
-    extractToolData(result);
+    let claimAlreadyAbsent = false;
+    try {
+      const result = await client.callTool({ name: 'delete_domain', arguments: { domain } });
+      extractToolData(result);
+    } catch (deleteError) {
+      const deleteMessage = deleteError instanceof Error ? deleteError.message : String(deleteError);
+      if (!/not_found|domain not found|not owned by your account/i.test(deleteMessage)) throw deleteError;
+
+      // The provider may already have released this claim. Confirm against
+      // the same token's domain inventory before cleaning up Vercel/database.
+      const inventoryResult = await client.callTool({ name: 'list_domains', arguments: {} });
+      const inventory = extractToolData(inventoryResult);
+      const inventoryText = typeof inventory === 'string' ? inventory : JSON.stringify(inventory);
+      if (inventoryText.toLowerCase().includes(domain.toLowerCase())) {
+        throw new Error('Devs.Surf still lists this domain, but delete_domain says it is not owned by this API token. Check the Devs.Surf account/token permissions.');
+      }
+      claimAlreadyAbsent = true;
+    }
 
     try {
       await vercelDeleteDomain(domain, vercelToken);
@@ -110,7 +126,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         ok: true,
         domain,
-        warning: 'Devs.Surf released the subdomain, but removing it from Vercel failed. Please check the Vercel project domains. ' + detail,
+        warning: 'The Devs.Surf claim is released or already absent, but removing it from Vercel failed. Please check the Vercel project domains. ' + detail,
       });
     }
 
@@ -132,7 +148,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    return NextResponse.json({ ok: true, domain, message: `${domain} was removed from Vercel and released on Devs.Surf.` });
+    return NextResponse.json({ ok: true, domain, message: claimAlreadyAbsent ? `${domain} was not present in the Devs.Surf account; it was detached from Vercel and the stale Live record was cleared.` : `${domain} was removed from Vercel and released on Devs.Surf.` });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Subdomain deletion failed.';
     return NextResponse.json({ error: message }, { status: 502 });
