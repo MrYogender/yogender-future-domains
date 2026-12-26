@@ -98,11 +98,21 @@ export async function POST(request: NextRequest) {
   try {
     await client.connect(transport);
 
-    // Detach from Vercel first. If this fails, keep the Devs.Surf claim intact.
-    await vercelDeleteDomain(domain, vercelToken);
-
+    // Release the Devs.Surf claim first. Never detach from Vercel unless
+    // Devs.Surf confirms that the claim was actually deleted.
     const result = await client.callTool({ name: 'delete_domain', arguments: { domain } });
     extractToolData(result);
+
+    try {
+      await vercelDeleteDomain(domain, vercelToken);
+    } catch (vercelError) {
+      const detail = vercelError instanceof Error ? vercelError.message : 'Unknown Vercel error.';
+      return NextResponse.json({
+        ok: true,
+        domain,
+        warning: 'Devs.Surf released the subdomain, but removing it from Vercel failed. Please check the Vercel project domains. ' + detail,
+      });
+    }
 
     const { error: updateError } = await supabase
       .from('subdomain_requests')
