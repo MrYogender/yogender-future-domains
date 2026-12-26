@@ -79,6 +79,41 @@ export default function AdminPage() {
     setBusyId('');
   }
 
+  async function deleteLiveSubdomain(row: RequestRow) {
+    if (row.status !== 'live') return;
+    const domain = row.domain || `${row.label}.devs.surf`;
+    const confirmed = window.confirm(
+      `Permanently delete ${domain}? This releases the name on Devs.Surf and cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setBusyId(row.id);
+    setMessage('');
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error('Your session expired. Please sign in again.');
+
+      const response = await fetch('/api/admin/delete-subdomain', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ id: row.id }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not delete this subdomain.');
+
+      setMessage(result.warning || result.message || `${domain} was deleted.`);
+      await loadRows();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Subdomain deletion failed.');
+      await loadRows();
+    }
+    setBusyId('');
+  }
+
   async function reject(id: string) {
     setBusyId(id);
     setMessage('');
@@ -125,6 +160,17 @@ export default function AdminPage() {
                   )}
                   {(row.status === 'pending' || row.status === 'failed') && (
                     <button className="btn" type="button" disabled={busyId === row.id} onClick={() => reject(row.id)}>Reject</button>
+                  )}
+                  {row.status === 'live' && (
+                    <button
+                      className="btn"
+                      type="button"
+                      disabled={busyId === row.id}
+                      onClick={() => deleteLiveSubdomain(row)}
+                      style={{ borderColor: '#b91c1c', color: '#b91c1c' }}
+                    >
+                      {busyId === row.id ? 'Deleting…' : 'Delete live subdomain'}
+                    </button>
                   )}
                 </div>
               </section>
