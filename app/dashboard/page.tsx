@@ -16,6 +16,8 @@ export default function DashboardPage() {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState('');
   const [requests, setRequests] = useState<SubdomainRequest[]>([]);
 
   useEffect(() => {
@@ -55,6 +57,21 @@ export default function DashboardPage() {
     };
   }, [router]);
 
+  async function cancelRequest(request: SubdomainRequest) {
+    if (request.status !== 'pending') return;
+    if (!window.confirm('Cancel the request for ' + request.label + '?')) return;
+    setDeletingId(request.id);
+    setActionMessage('');
+    const { data, error } = await supabase.from('subdomain_requests').delete().eq('id', request.id).eq('status', 'pending').select('id');
+    if (error || !data?.length) {
+      setActionMessage(error?.message ?? 'This request could not be cancelled. Refresh and try again.');
+    } else {
+      setRequests((current) => current.filter((item) => item.id !== request.id));
+      setActionMessage('Request for ' + request.label + ' was cancelled.');
+    }
+    setDeletingId(null);
+  }
+
   async function signOut() {
     setBusy(true);
     await supabase.auth.signOut();
@@ -76,6 +93,7 @@ export default function DashboardPage() {
           <button className="btn" type="button" onClick={signOut} disabled={busy}>{busy ? 'Signing out…' : 'Sign out'}</button>
         </div>
         <h2 style={{ fontSize: 21, marginTop: 32 }}>Your subdomain requests</h2>
+        {actionMessage && <p role="status" className="muted">{actionMessage}</p>}
         {requests.length === 0 ? (
           <p className="muted">No requests yet. Choose “Request a subdomain” to get started.</p>
         ) : (
@@ -83,7 +101,14 @@ export default function DashboardPage() {
             {requests.map((request) => (
               <div key={request.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: 12, border: '1px solid var(--border, #444)', borderRadius: 10 }}>
                 <strong>{request.label}</strong>
-                <span className="muted" style={{ textTransform: 'capitalize' }}>{request.status}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <span className="muted" style={{ textTransform: 'capitalize' }}>{request.status}</span>
+                  {request.status === 'pending' && (
+                    <button className="btn" type="button" onClick={() => cancelRequest(request)} disabled={deletingId !== null}>
+                      {deletingId === request.id ? 'Cancelling…' : 'Cancel request'}
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>
