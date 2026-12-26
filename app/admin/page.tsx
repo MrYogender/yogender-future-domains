@@ -26,7 +26,7 @@ export default function AdminPage() {
   const loadRows = useCallback(async () => {
     const { data, error } = await supabase.rpc('admin_list_subdomain_requests');
     if (error) {
-      setMessage('Admin access is not configured. Run supabase/automatic-provisioning.sql and confirm your admin account.');
+      setMessage('Could not load requests. Check that this signed-in account has the admin role and that the latest database migrations are applied.');
     } else {
       setRows((data ?? []) as RequestRow[]);
       setMessage('');
