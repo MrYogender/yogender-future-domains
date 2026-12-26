@@ -105,11 +105,11 @@ export default function AdminPage() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Could not delete this subdomain.');
 
+      await loadRows();
       setMessage(result.warning || result.message || `${domain} was deleted.`);
-      await loadRows();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Subdomain deletion failed.');
       await loadRows();
+      setMessage(error instanceof Error ? error.message : 'Subdomain deletion failed.');
     }
     setBusyId('');
   }
